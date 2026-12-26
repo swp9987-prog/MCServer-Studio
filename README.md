@@ -39,4 +39,4 @@ Python이 설치되지 않은 다른 Windows PC에서도 바로 실행할 수 �
 
 빌드 완료 후 아래 파일이 생성됩니다:
 - `dist\MCServerStudio\MCServerStudio.exe` — 바로 실행 가능한 단독 앱 폴더
-- `dist\MCServerStudio-v1.0.0-win64.zip` — 다른 사람에게 바로 공유할 수 있는 배포용 압축 파일 (약 18.5MB)
+- `dist\MCServerStudio-v1.0.1-win64.zip` — 다른 사람에게 바로 공유할 수 있는 배포용 압축 파일 (약 18.5MB)

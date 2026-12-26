@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parent
 ASSETS_DIR = ROOT / "assets"
 ICON_PATH = ASSETS_DIR / "icon.ico"
 DIST_APP_DIR = ROOT / "dist" / "MCServerStudio"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ZIP_PATH = ROOT / "dist" / f"MCServerStudio-v{VERSION}-win64.zip"
 
 USER_README = """============================================================
-  MCServer Studio v1.0.0 — 마인크래프트 서버 구동기
+  MCServer Studio v1.0.1 — 마인크래프트 서버 구동기
 ============================================================
 
 [1. 실행 방법]

@@ -22,6 +22,13 @@
     playerSubtab: "ops",
     pluginSubtab: "installed",
     modrinthLoadedFor: null,
+    modrinthCategory: "all",
+    modrinthOffset: 0,
+    modrinthLimit: 24,
+    modrinthTotal: 0,
+    modrinthItems: [],
+    modrinthHasMore: false,
+    modrinthLoading: false,
     wizardStep: 1,
     wizardCreating: false,
     routerUrl: "",
@@ -841,34 +848,79 @@
     }
   }
 
-  async function searchModrinth() {
+  async function searchModrinth(append = false) {
+    if (state.modrinthLoading) return;
+    state.modrinthLoading = true;
+
     const q = $("#modrinth-query").value.trim();
     const sort = $("#modrinth-sort").value;
     const filterVer = $("#modrinth-ver-filter").checked;
     const grid = $("#modrinth-results");
-    grid.innerHTML = `<div class="empty-inline">Modrinth 플러그인 검색 중...</div>`;
+    const loadMoreWrap = $("#modrinth-loadmore-wrap");
+    const loadMoreBtn = $("#btn-modrinth-loadmore");
+
+    if (!append) {
+      state.modrinthOffset = 0;
+      state.modrinthItems = [];
+      grid.innerHTML = `<div class="empty-inline">Modrinth 플러그인 검색 중...</div>`;
+      loadMoreWrap.classList.add("hidden");
+    } else {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = "불러오는 중...";
+    }
 
     try {
-      const qs = new URLSearchParams({ q, sort, filter_version: String(filterVer) });
+      const qs = new URLSearchParams({
+        q,
+        sort,
+        category: state.modrinthCategory || "all",
+        filter_version: String(filterVer),
+        limit: String(state.modrinthLimit),
+        offset: String(state.modrinthOffset),
+      });
       const data = await api(`/api/servers/${state.activeId}/modrinth/search?${qs}`);
       state.modrinthLoadedFor = state.activeId;
+      state.modrinthTotal = Number(data.total_hits || 0);
+      state.modrinthHasMore = !!data.has_more;
+
+      const newHits = data.hits || [];
+      if (append) {
+        const seen = new Set(state.modrinthItems.map((x) => x.project_id));
+        newHits.forEach((h) => {
+          if (!seen.has(h.project_id)) state.modrinthItems.push(h);
+        });
+      } else {
+        state.modrinthItems = newHits;
+      }
+      state.modrinthOffset = state.modrinthItems.length;
 
       const notice = $("#modrinth-notice");
-      if (data.fallback_all_versions) {
+      if (!append && data.fallback_all_versions) {
         notice.textContent = "현재 마인크래프트 버전과 정확히 일치하는 플러그인이 없어 전체 Paper/Purpur 호환 플러그인을 표시합니다.";
         notice.classList.remove("hidden");
-      } else {
+      } else if (!append) {
         notice.classList.add("hidden");
       }
 
-      if (!data.hits.length) {
-        grid.innerHTML = `<div class="empty-inline">검색 결과가 없습니다.</div>`;
+      const countEl = $("#modrinth-count-text");
+      countEl.textContent = state.modrinthTotal
+        ? `총 ${state.modrinthTotal.toLocaleString()}개 중 ${state.modrinthItems.length.toLocaleString()}개 표시 중`
+        : "검색 결과 없음";
+
+      if (!state.modrinthItems.length) {
+        grid.innerHTML = `<div class="empty-inline">검색 결과가 없습니다. 다른 검색어나 카테고리를 선택해 보세요.</div>`;
+        loadMoreWrap.classList.add("hidden");
         return;
       }
 
-      grid.innerHTML = data.hits
-        .map(
-          (h) => `
+      const srv = getActiveServer();
+      const mcVer = (srv && srv.mc_version) || "";
+      const cardsHtml = newHits
+        .map((h) => {
+          const cats = (h.categories || [])
+            .filter((c) => !["paper", "purpur", "spigot", "bukkit", "folia"].includes(String(c).toLowerCase()))
+            .slice(0, 2);
+          return `
         <div class="mr-card">
           <div class="mr-top">
             <img class="mr-icon" src="${escapeHtml(h.icon_url || "")}" alt="" onerror="this.style.visibility='hidden'" />
@@ -877,19 +929,32 @@
               <div class="mr-author">by ${escapeHtml(h.author)} · 다운로드 ${Number(h.downloads || 0).toLocaleString()}</div>
             </div>
           </div>
+          <div class="mr-tags">
+            ${h.exact_compat && mcVer ? `<span class="badge badge-emerald">MC ${escapeHtml(mcVer)} 호환</span>` : ""}
+            ${cats.map((c) => `<span class="badge badge-neutral">${escapeHtml(c)}</span>`).join("")}
+          </div>
           <div class="mr-desc">${escapeHtml(h.description)}</div>
           <div class="mr-footer">
             <button class="btn btn-ghost btn-sm mr-open" data-url="${escapeHtml(h.url)}">상세 ↗</button>
             <button class="btn btn-primary btn-sm mr-install" data-pid="${escapeHtml(h.project_id)}" data-title="${escapeHtml(h.title)}">원클릭 설치</button>
           </div>
-        </div>`
-        )
+        </div>`;
+        })
         .join("");
 
-      grid.querySelectorAll(".mr-open").forEach((b) => {
+      if (append) {
+        grid.insertAdjacentHTML("beforeend", cardsHtml);
+      } else {
+        grid.innerHTML = cardsHtml;
+      }
+
+      // Bind buttons on newly rendered cards
+      grid.querySelectorAll(".mr-open:not([data-bound])").forEach((b) => {
+        b.dataset.bound = "1";
         b.onclick = () => openExternalUrl(b.dataset.url);
       });
-      grid.querySelectorAll(".mr-install").forEach((b) => {
+      grid.querySelectorAll(".mr-install:not([data-bound])").forEach((b) => {
+        b.dataset.bound = "1";
         b.onclick = async () => {
           b.disabled = true;
           b.textContent = "설치 중...";
@@ -908,8 +973,26 @@
           }
         };
       });
+
+      if (state.modrinthHasMore) {
+        const remaining = Math.max(0, state.modrinthTotal - state.modrinthItems.length);
+        const nextBatch = Math.min(state.modrinthLimit, remaining);
+        loadMoreBtn.textContent = `＋ 플러그인 ${nextBatch}개 더 불러오기 (남은 결과 ${remaining.toLocaleString()}개)`;
+        loadMoreBtn.disabled = false;
+        loadMoreWrap.classList.remove("hidden");
+      } else {
+        loadMoreWrap.classList.add("hidden");
+      }
     } catch (e) {
-      grid.innerHTML = `<div class="empty-inline">검색 오류: ${escapeHtml(e.message)}</div>`;
+      if (!append) {
+        grid.innerHTML = `<div class="empty-inline">검색 오류: ${escapeHtml(e.message)}</div>`;
+      } else {
+        toast(`추가 불러오기 실패: ${e.message}`, "error");
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = "＋ 플러그인 24개 더 불러오기";
+      }
+    } finally {
+      state.modrinthLoading = false;
     }
   }
 
@@ -1520,8 +1603,18 @@
 
     $("#modrinth-search-form").onsubmit = (e) => {
       e.preventDefault();
-      searchModrinth();
+      searchModrinth(false);
     };
+    $("#modrinth-sort").onchange = () => searchModrinth(false);
+    $("#modrinth-ver-filter").onchange = () => searchModrinth(false);
+    $$("#modrinth-categories .pill").forEach((btn) => {
+      btn.onclick = () => {
+        state.modrinthCategory = btn.dataset.mrcat;
+        $$("#modrinth-categories .pill").forEach((b) => b.classList.toggle("active", b === btn));
+        searchModrinth(false);
+      };
+    });
+    $("#btn-modrinth-loadmore").onclick = () => searchModrinth(true);
 
     // Backups
     $("#btn-refresh-backups").onclick = loadBackups;

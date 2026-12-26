@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
 
 LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", re.I)
 
-app = FastAPI(title="MCServer Studio", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="MCServer Studio", version="1.0.1", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -391,8 +391,9 @@ async def api_modrinth_search(
     server_id: str,
     q: str = Query(default=""),
     sort: str = Query(default="downloads"),
+    category: str = Query(default="all"),
     filter_version: bool = Query(default=True),
-    limit: int = Query(default=18, ge=1, le=50),
+    limit: int = Query(default=24, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
     try:
@@ -402,6 +403,7 @@ async def api_modrinth_search(
             query=q,
             mc_version=mc_ver,
             software=rec.get("software", "paper"),
+            category=category,
             limit=limit,
             offset=offset,
             sort=sort,

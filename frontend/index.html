@@ -350,16 +350,42 @@
                   <input id="modrinth-query" type="text" class="input" placeholder="Modrinth에서 플러그인 검색 (예: EssentialsX, WorldEdit, LuckPerms, Chunky, Geyser)..." />
                   <select id="modrinth-sort" class="input input-auto">
                     <option value="downloads">인기순 (다운로드)</option>
+                    <option value="follows">추천순 (팔로우)</option>
                     <option value="relevance">정확도순</option>
                     <option value="updated">최근 업데이트순</option>
+                    <option value="newest">최신 등록순</option>
                   </select>
                   <label class="checkbox-inline">
                     <input type="checkbox" id="modrinth-ver-filter" checked /> 현재 MC 버전 호환만
                   </label>
                   <button type="submit" class="btn btn-primary">검색</button>
                 </form>
+
+                <div id="modrinth-categories" class="pill-group modrinth-cats">
+                  <button type="button" class="pill active" data-mrcat="all">전체</button>
+                  <button type="button" class="pill" data-mrcat="management">서버 관리</button>
+                  <button type="button" class="pill" data-mrcat="utility">유틸리티</button>
+                  <button type="button" class="pill" data-mrcat="optimization">성능 최적화</button>
+                  <button type="button" class="pill" data-mrcat="economy">경제 · 상점</button>
+                  <button type="button" class="pill" data-mrcat="minigame">미니게임</button>
+                  <button type="button" class="pill" data-mrcat="game-mechanics">게임 시스템</button>
+                  <button type="button" class="pill" data-mrcat="social">소셜 · 채팅</button>
+                  <button type="button" class="pill" data-mrcat="worldgen">월드 생성</button>
+                  <button type="button" class="pill" data-mrcat="adventure">모험 · RPG</button>
+                  <button type="button" class="pill" data-mrcat="decoration">건축 · 꾸미기</button>
+                  <button type="button" class="pill" data-mrcat="library">라이브러리</button>
+                </div>
+
+                <div class="modrinth-meta-bar">
+                  <span id="modrinth-count-text" class="form-hint"></span>
+                </div>
+
                 <div id="modrinth-notice" class="info-banner hidden"></div>
                 <div id="modrinth-results" class="modrinth-grid"></div>
+
+                <div id="modrinth-loadmore-wrap" class="loadmore-wrap hidden">
+                  <button id="btn-modrinth-loadmore" type="button" class="btn btn-secondary">＋ 플러그인 24개 더 불러오기</button>
+                </div>
               </div>
             </div>
           </div>

@@ -114,14 +114,18 @@ async def search_modrinth_plugins(
     query: str = "",
     mc_version: Optional[str] = None,
     software: str = "paper",
-    limit: int = 18,
+    category: Optional[str] = None,
+    limit: int = 24,
     offset: int = 0,
-    sort: str = "relevance",
+    sort: str = "downloads",
 ) -> dict[str, Any]:
-    """Search Paper/Purpur compatible plugins on Modrinth v2 API."""
+    """Search Paper/Purpur compatible plugins on Modrinth v2 API with pagination & category filtering."""
     facets: list[list[str]] = [
         ["categories:paper", "categories:purpur", "categories:spigot", "categories:bukkit"],
     ]
+    clean_cat = (category or "").strip().lower()
+    if clean_cat and clean_cat != "all":
+        facets.append([f"categories:{clean_cat}"])
     if mc_version:
         facets.append([f"versions:{mc_version}"])
 
@@ -130,7 +134,7 @@ async def search_modrinth_plugins(
         "facets": json.dumps(facets),
         "limit": limit,
         "offset": offset,
-        "index": sort if sort in ("relevance", "downloads", "follows", "newest", "updated") else "relevance",
+        "index": sort if sort in ("relevance", "downloads", "follows", "newest", "updated") else "downloads",
     }
 
     async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}) as client:
@@ -138,12 +142,14 @@ async def search_modrinth_plugins(
         resp.raise_for_status()
         data = resp.json()
 
-        # If filtering by exact mc_version gave 0 results (common for newest MC releases), retry without version facet
+        # If filtering by exact mc_version gave 0 results on page 1, retry without version facet
         fallback_used = False
-        if mc_version and not data.get("hits"):
+        if mc_version and offset == 0 and not data.get("hits"):
             facets_no_ver = [
                 ["categories:paper", "categories:purpur", "categories:spigot", "categories:bukkit"],
             ]
+            if clean_cat and clean_cat != "all":
+                facets_no_ver.append([f"categories:{clean_cat}"])
             params["facets"] = json.dumps(facets_no_ver)
             resp = await client.get("https://api.modrinth.com/v2/search", params=params)
             resp.raise_for_status()
@@ -152,6 +158,7 @@ async def search_modrinth_plugins(
 
     hits = []
     for h in data.get("hits", []):
+        vers = h.get("versions", []) or []
         hits.append({
             "project_id": h.get("project_id"),
             "slug": h.get("slug"),
@@ -159,15 +166,21 @@ async def search_modrinth_plugins(
             "description": h.get("description", ""),
             "author": h.get("author", ""),
             "downloads": h.get("downloads", 0),
+            "follows": h.get("follows", 0),
             "icon_url": h.get("icon_url") or "",
             "categories": h.get("display_categories") or h.get("categories") or [],
-            "versions": h.get("versions", []),
+            "versions": vers,
+            "exact_compat": bool(mc_version and mc_version in vers),
             "url": f"https://modrinth.com/plugin/{h.get('slug')}",
         })
 
+    total_hits = int(data.get("total_hits", len(hits)))
     return {
         "hits": hits,
-        "total_hits": data.get("total_hits", len(hits)),
+        "total_hits": total_hits,
+        "offset": offset,
+        "limit": limit,
+        "has_more": (offset + len(hits)) < total_hits,
         "fallback_all_versions": fallback_used,
     }
 
