@@ -38,5 +38,12 @@ Python이 설치되지 않은 다른 Windows PC에서도 바로 실행할 수 �
 ```
 
 빌드 완료 후 아래 파일이 생성됩니다:
-- `dist\MCServerStudio\MCServerStudio.exe` — 바로 실행 가능한 단독 앱 폴더
-- `dist\MCServerStudio-v1.0.1-win64.zip` — 다른 사람에게 바로 공유할 수 있는 배포용 압축 파일 (약 18.5MB)
+- `dist\MCServerStudio\MCServerStudio.exe` — 정식 Windows 버전 메타데이터가 포함된 단독 앱 폴더
+- `dist\MCServerStudio-v1.0.2-win64.zip` — 배포용 압축 파일 (약 18.5MB)
+- `dist\SHA256SUMS.txt` — 파일 무결성 검증용 SHA-256 체크섬
+
+> **Windows에서 `.exe` 실행이 차단될 때 (SmartScreen / 백신 오탐 안내)**
+> 1. 다운로드한 `.zip` 파일을 **압축 풀기 전에 우클릭 → 속성 → 하단 `차단 해제` 체크 → 확인** 후 압축을 풀어주세요.
+> 2. **"Windows의 PC 보호"** 파란 창이 뜨면 **`추가 정보` → `실행`**을 클릭하세요.
+> 3. 모든 공식 릴리즈는 [GitHub Actions](.github/workflows/release.yml)에서 공개 소스 코드로 투명하게 자동 빌드되며, `SHA256SUMS.txt`로 변조 여부를 검증할 수 있습니다.
+> 4. 백신 오탐으로 `.exe` 실행이 계속 막히는 환경이라면 Python 3.11+ 설치 후 소스 코드의 `start.bat`으로 오탐 없이 바로 실행할 수 있습니다.

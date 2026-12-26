@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
 
 LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", re.I)
 
-app = FastAPI(title="MCServer Studio", version="1.0.1", lifespan=lifespan)
+app = FastAPI(title="MCServer Studio", version="1.0.2", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
