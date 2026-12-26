@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCServer Studio — 마인크래프트 서버 구동기</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M16 3L28 9.5V22.5L16 29L4 22.5V9.5L16 3Z" fill="#10B981" fill-opacity="0.18" stroke="#34D399" stroke-width="2"/>
+            <path d="M16 3V16M16 16L28 9.5M16 16L4 9.5M16 16V29" stroke="#34D399" stroke-width="1.8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">MCServer Studio</div>
+          <div class="brand-sub">Paper · Purpur 구동기</div>
+        </div>
+      </div>
+
+      <button id="btn-open-wizard" class="btn btn-primary btn-full sidebar-create-btn">
+        <span class="btn-icon">＋</span> 새 서버 만들기
+      </button>
+
+      <div class="sidebar-section-label">내 서버 목록</div>
+      <div id="server-list" class="server-list"></div>
+
+      <div class="sidebar-footer" id="system-info-box">
+        <button id="btn-open-guide" class="btn btn-secondary btn-sm btn-full" style="margin-bottom:6px;">📖 처음 사용법 가이드</button>
+        <div class="sys-row">
+          <span class="sys-label">Java</span>
+          <span class="sys-val" id="sys-java">확인 중...</span>
+        </div>
+        <div class="sys-row">
+          <span class="sys-label">PC 메모리</span>
+          <span class="sys-val" id="sys-ram">-</span>
+        </div>
+        <div class="sys-row">
+          <span class="sys-label">내부 IP</span>
+          <span class="sys-val mono" id="sys-ip">-</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-area">
+      <!-- Java Missing / Outdated Banner -->
+      <div id="java-alert-banner" class="java-alert hidden">
+        <div>
+          <strong>Java 21 이상이 필요합니다</strong> — <span id="java-alert-text">마인크래프트 서버를 실행하려면 Java를 먼저 설치해 주세요.</span>
+        </div>
+        <button id="btn-download-java" class="btn btn-primary btn-sm">Java 21 무료 다운로드 ↗</button>
+      </div>
+
+      <!-- Empty Welcome Screen -->
+      <section id="empty-state" class="empty-state hidden">
+        <div class="empty-card">
+          <div class="empty-badge">유저 친화적 마인크래프트 서버 런처</div>
+          <h1>클릭 몇 번으로 나만의<br />마인크래프트 서버를 시작하세요</h1>
+          <p class="empty-desc">
+            복잡한 배치 파일이나 명령어 없이 Paper · Purpur 자동 다운로드, 한글 GUI 설정,<br />
+            Modrinth 플러그인 설치, 월드 백업, 포트포워딩 없는 외부 접속까지 한 번에 해결합니다.
+          </p>
+          <div class="empty-features">
+            <div class="empty-feat">
+              <div class="feat-title">원클릭 서버 생성</div>
+              <div class="feat-text">Paper · Purpur 최신 버전 자동 설치 &amp; EULA 동의</div>
+            </div>
+            <div class="empty-feat">
+              <div class="feat-title">쉬운 관리 &amp; 플러그인</div>
+              <div class="feat-text">한글 설정 편집기, 플레이어 제어, Modrinth 원클릭 설치</div>
+            </div>
+            <div class="empty-feat">
+              <div class="feat-title">무설치 외부 접속</div>
+              <div class="feat-text">Minekube Connect(~33ms) · UPnP 자동 개방 · 방화벽 원클릭 허용</div>
+            </div>
+          </div>
+          <button id="btn-empty-create" class="btn btn-primary btn-lg">
+            ＋ 첫 마인크래프트 서버 만들기
+          </button>
+        </div>
+      </section>
+
+      <!-- Active Server Workspace -->
+      <section id="server-workspace" class="workspace hidden">
+        <!-- Top Header -->
+        <header class="server-header">
+          <div class="server-header-left">
+            <div class="server-title-row">
+              <span id="hdr-status-dot" class="status-dot stopped"></span>
+              <h1 id="hdr-server-name" class="server-title">서버 이름</h1>
+              <span id="hdr-software-badge" class="badge badge-paper">PAPER</span>
+              <span id="hdr-version-badge" class="badge badge-neutral">1.21</span>
+            </div>
+            <div class="server-meta-row">
+              <button id="btn-copy-local" class="addr-pill" title="클릭해서 로컬 주소 복사">
+                <span class="addr-label">로컬</span>
+                <span id="hdr-local-addr" class="mono">localhost:25565</span>
+              </button>
+              <button id="btn-copy-lan" class="addr-pill" title="클릭해서 같은 공유기(LAN) 주소 복사">
+                <span class="addr-label">LAN</span>
+                <span id="hdr-lan-addr" class="mono">192.168.0.1:25565</span>
+              </button>
+              <button id="btn-copy-minekube-hdr" class="addr-pill addr-pill-emerald hidden" title="클릭해서 친구 초대용 외부 주소 복사">
+                <span class="addr-label">외부(Minekube)</span>
+                <span id="hdr-minekube-addr" class="mono">-</span>
+              </button>
+              <button id="btn-open-folder" class="btn btn-ghost btn-sm">폴더 열기</button>
+            </div>
+          </div>
+
+          <div class="server-controls">
+            <button id="btn-start" class="btn btn-primary">▶ 시작</button>
+            <button id="btn-restart" class="btn btn-secondary hidden">↻ 재시작</button>
+            <button id="btn-stop" class="btn btn-danger hidden">■ 정지</button>
+            <button id="btn-kill" class="btn btn-ghost-danger btn-sm hidden" title="응답 없을 때 강제 종료">강제 종료</button>
+          </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="dashboard">대시보드 &amp; 콘솔</button>
+          <button class="tab-btn" data-tab="settings">서버 설정</button>
+          <button class="tab-btn" data-tab="players">플레이어 <span id="tab-online-pill" class="tab-pill">0</span></button>
+          <button class="tab-btn" data-tab="plugins">플러그인 &amp; Modrinth</button>
+          <button class="tab-btn" data-tab="backups">월드 백업</button>
+          <button class="tab-btn" data-tab="network">외부 접속 <span class="tab-pill-accent">포트포워딩</span></button>
+        </nav>
+
+        <!-- Tab Panels -->
+        <div class="tab-panels">
+          <!-- 1. DASHBOARD & CONSOLE -->
+          <div id="tab-dashboard" class="tab-panel active">
+            <div class="metrics-grid">
+              <div class="metric-card">
+                <div class="metric-label">서버 상태</div>
+                <div class="metric-value" id="m-status">정지됨</div>
+                <div class="metric-sub" id="m-uptime">가동 시간 00:00:00</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">접속 플레이어</div>
+                <div class="metric-value" id="m-players">0 / 20</div>
+                <div class="metric-sub" id="m-players-sub">현재 접속자 없음</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-top">
+                  <div>
+                    <div class="metric-label">CPU 사용률</div>
+                    <div class="metric-value" id="m-cpu">0.0%</div>
+                  </div>
+                  <canvas id="chart-cpu" width="110" height="40" class="sparkline"></canvas>
+                </div>
+                <div class="progress-track"><div id="bar-cpu" class="progress-fill emerald" style="width:0%"></div></div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-top">
+                  <div>
+                    <div class="metric-label">메모리 (RAM)</div>
+                    <div class="metric-value" id="m-ram">0 MB</div>
+                  </div>
+                  <canvas id="chart-ram" width="110" height="40" class="sparkline"></canvas>
+                </div>
+                <div class="progress-track"><div id="bar-ram" class="progress-fill sky" style="width:0%"></div></div>
+                <div class="metric-sub" id="m-ram-max">할당량 4,096 MB</div>
+              </div>
+            </div>
+
+            <div class="console-card">
+              <div class="console-header">
+                <div class="console-title-group">
+                  <span class="console-title">실시간 서버 콘솔</span>
+                  <span class="console-hint" id="ws-badge">연결됨</span>
+                </div>
+                <div class="console-tools">
+                  <input id="console-filter" type="text" class="input input-sm" placeholder="로그 검색..." />
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="chk-autoscroll" checked /> 자동 스크롤
+                  </label>
+                  <button id="btn-clear-console" class="btn btn-ghost btn-sm">화면 비우기</button>
+                </div>
+              </div>
+
+              <div id="console-output" class="console-output mono"></div>
+
+              <div class="quick-commands">
+                <span class="quick-label">빠른 명령어:</span>
+                <button class="chip" data-cmd="list">접속자 확인 (list)</button>
+                <button class="chip" data-cmd="save-all">월드 저장 (save-all)</button>
+                <button class="chip" data-cmd="time set day">낮으로 변경</button>
+                <button class="chip" data-cmd="weather clear">날씨 맑게</button>
+                <button class="chip" data-cmd="tps">TPS 확인</button>
+              </div>
+
+              <form id="console-form" class="console-input-row">
+                <span class="console-prompt mono">&gt;</span>
+                <input id="console-input" type="text" class="console-input mono" placeholder="명령어 입력 (예: op 닉네임, say 안녕하세요!) — ↑↓로 이전 명령어 불러오기" autocomplete="off" />
+                <button type="submit" class="btn btn-primary btn-sm">전송</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- 2. SERVER SETTINGS -->
+          <div id="tab-settings" class="tab-panel">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>구동기 &amp; 성능 설정</h2>
+                  <p class="card-desc">할당 메모리(RAM), 최적화 JVM 옵션, 자동 백업 주기를 설정합니다. 변경 사항은 다음 서버 시작부터 적용됩니다.</p>
+                </div>
+                <button id="btn-save-launcher-cfg" class="btn btn-primary">구동기 설정 저장</button>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cfg-name">서버 이름</label>
+                  <input id="cfg-name" type="text" class="input" />
+                </div>
+                <div class="form-group">
+                  <label for="cfg-autobackup">자동 백업 주기</label>
+                  <select id="cfg-autobackup" class="input">
+                    <option value="0">사용 안 함</option>
+                    <option value="30">30분마다 자동 백업</option>
+                    <option value="60">1시간마다 자동 백업</option>
+                    <option value="180">3시간마다 자동 백업</option>
+                    <option value="360">6시간마다 자동 백업</option>
+                  </select>
+                </div>
+                <div class="form-group span-2">
+                  <div class="slider-label-row">
+                    <label for="cfg-ram">할당 메모리 (RAM)</label>
+                    <span id="cfg-ram-display" class="ram-badge">4,096 MB (4.0 GB)</span>
+                  </div>
+                  <input id="cfg-ram" type="range" min="1024" max="16384" step="512" value="4096" class="range-slider" />
+                  <div class="form-hint" id="cfg-ram-hint">권장: 2GB(소규모 2~4인), 4GB(일반 5~10인), 6~8GB(플러그인 다수)</div>
+                </div>
+                <div class="form-group">
+                  <label class="switch-row">
+                    <div>
+                      <div class="switch-title">Aikar's JVM 최적화 플래그 사용</div>
+                      <div class="form-hint">Paper / Purpur에서 렉(GC 스파이크)을 줄이는 표준 권장 옵션입니다.</div>
+                    </div>
+                    <input id="cfg-aikar" type="checkbox" class="toggle-switch" checked />
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label for="cfg-java">사용자 지정 Java 경로 (비우면 자동 감지)</label>
+                  <input id="cfg-java" type="text" class="input mono" placeholder="예: C:\Program Files\...\java.exe" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>게임 설정 (server.properties)</h2>
+                  <p class="card-desc">텍스트 파일 대신 한글 GUI로 안전하게 편집하세요. 저장 후 서버를 재시작하면 적용됩니다.</p>
+                </div>
+                <div class="header-actions">
+                  <button id="btn-toggle-raw-props" class="btn btn-secondary btn-sm">원문 편집 모드</button>
+                  <button id="btn-save-props" class="btn btn-primary">설정 저장</button>
+                </div>
+              </div>
+
+              <div id="props-gui-wrap">
+                <div class="props-toolbar">
+                  <div id="props-category-pills" class="pill-group"></div>
+                  <input id="props-search" type="text" class="input input-sm" placeholder="설정 이름 또는 설명 검색..." />
+                </div>
+                <div id="props-fields-list" class="props-grid"></div>
+              </div>
+
+              <div id="props-raw-wrap" class="hidden">
+                <textarea id="props-raw-textarea" class="code-editor mono" rows="18"></textarea>
+              </div>
+            </div>
+
+            <div class="card danger-zone">
+              <div class="card-header">
+                <div>
+                  <h2 class="danger-title">위험 구역</h2>
+                  <p class="card-desc">서버를 삭제하면 월드와 플러그인을 포함한 서버 폴더 전체가 영구 삭제됩니다. (백업은 유지됩니다)</p>
+                </div>
+                <button id="btn-delete-server" class="btn btn-danger">이 서버 삭제</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. PLAYERS -->
+          <div id="tab-players" class="tab-panel">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>현재 접속 중인 플레이어</h2>
+                  <p class="card-desc">실시간으로 접속한 유저의 권한(OP), 게임모드 변경, 킥/밴을 원클릭으로 관리합니다.</p>
+                </div>
+                <button id="btn-refresh-players" class="btn btn-secondary btn-sm">새로고침</button>
+              </div>
+              <div id="online-players-list" class="players-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div class="pill-group" id="player-subtabs">
+                  <button class="pill active" data-subtab="ops">관리자 (OP)</button>
+                  <button class="pill" data-subtab="whitelist">화이트리스트</button>
+                  <button class="pill" data-subtab="banned">차단 목록 (Ban)</button>
+                </div>
+                <label class="switch-inline" id="whitelist-toggle-wrap">
+                  <span>화이트리스트 모드</span>
+                  <input type="checkbox" id="chk-whitelist-enabled" class="toggle-switch" />
+                </label>
+              </div>
+
+              <form id="player-add-form" class="inline-form">
+                <input id="player-add-name" type="text" class="input" placeholder="마인크래프트 닉네임 입력" required />
+                <input id="player-add-reason" type="text" class="input hidden" placeholder="차단 사유 (선택)" />
+                <button type="submit" id="btn-player-add" class="btn btn-primary">관리자 추가</button>
+              </form>
+
+              <div id="player-list-body" class="simple-list"></div>
+            </div>
+          </div>
+
+          <!-- 4. PLUGINS & MODRINTH -->
+          <div id="tab-plugins" class="tab-panel">
+            <div class="subtab-bar">
+              <button class="pill active" data-plugintab="installed">설치된 플러그인 (<span id="installed-plugin-count">0</span>)</button>
+              <button class="pill" data-plugintab="modrinth">Modrinth 플러그인 스토어</button>
+            </div>
+
+            <!-- Installed Plugins -->
+            <div id="plugin-view-installed">
+              <div id="plugin-dropzone" class="dropzone">
+                <input type="file" id="plugin-file-input" accept=".jar" multiple hidden />
+                <div class="dropzone-title">플러그인 .jar 파일을 여기에 끌어다 놓거나 클릭해서 추가하세요</div>
+                <div class="dropzone-sub">추가·토글·삭제한 플러그인은 서버 재시작 후 적용됩니다.</div>
+              </div>
+              <div id="installed-plugins-list" class="plugin-list"></div>
+            </div>
+
+            <!-- Modrinth Search -->
+            <div id="plugin-view-modrinth" class="hidden">
+              <div class="card">
+                <form id="modrinth-search-form" class="modrinth-toolbar">
+                  <input id="modrinth-query" type="text" class="input" placeholder="Modrinth에서 플러그인 검색 (예: EssentialsX, WorldEdit, LuckPerms, Chunky, Geyser)..." />
+                  <select id="modrinth-sort" class="input input-auto">
+                    <option value="downloads">인기순 (다운로드)</option>
+                    <option value="relevance">정확도순</option>
+                    <option value="updated">최근 업데이트순</option>
+                  </select>
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="modrinth-ver-filter" checked /> 현재 MC 버전 호환만
+                  </label>
+                  <button type="submit" class="btn btn-primary">검색</button>
+                </form>
+                <div id="modrinth-notice" class="info-banner hidden"></div>
+                <div id="modrinth-results" class="modrinth-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. BACKUPS -->
+          <div id="tab-backups" class="tab-panel">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>월드 백업 만들기</h2>
+                  <p class="card-desc">오버월드·네더·엔드를 하나의 ZIP 파일로 안전하게 압축 보관합니다. 서버가 실행 중이면 자동 저장 후 백업합니다.</p>
+                </div>
+              </div>
+              <form id="backup-create-form" class="inline-form">
+                <input id="backup-note-input" type="text" class="input" placeholder="백업 메모 (예: 엔더드래곤 잡기 전, 플러그인 업데이트 전)" />
+                <button type="submit" id="btn-create-backup" class="btn btn-primary">지금 백업하기</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>저장된 백업 목록</h2>
+                <button id="btn-refresh-backups" class="btn btn-secondary btn-sm">새로고침</button>
+              </div>
+              <div id="backups-list" class="simple-list"></div>
+            </div>
+          </div>
+
+          <!-- 6. NETWORK / PORT FORWARDING HELPER -->
+          <div id="tab-network" class="tab-panel">
+            <!-- Security Checklist Card -->
+            <div class="card" id="security-check-card">
+              <div class="card-header">
+                <div>
+                  <div class="title-with-badge">
+                    <h2>외부 공개 전 보안 점검</h2>
+                    <span id="sec-overall-badge" class="badge badge-neutral">확인 중</span>
+                  </div>
+                  <p class="card-desc">외부 접속을 열기 전에 자동 스캐너 봇과 위장 접속을 막는 기본 보안 설정을 확인하세요.</p>
+                </div>
+                <button id="btn-security-fix" class="btn btn-primary btn-sm hidden">원클릭 안전 설정 (정품 인증 + 화이트리스트 켜기)</button>
+              </div>
+              <div id="security-checks-list" class="sec-grid"></div>
+            </div>
+
+            <div class="hero-tip">
+              <div>
+                <div class="hero-tip-title">단자함·포트포워딩 없이 친구를 초대하는 가장 쉬운 방법</div>
+                <div class="hero-tip-desc">
+                  <strong>Minekube Connect</strong>를 설치하면 <strong>공유기 설정·회원가입·카드 등록·친구 프로그램 설치 없이</strong>
+                  약 33ms(아시아 엣지)의 쾌적한 핑으로 바로 친구를 초대할 수 있습니다.
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 1: Minekube Connect -->
+            <div class="card highlight-card">
+              <div class="card-header">
+                <div>
+                  <div class="title-with-badge">
+                    <h2>1. Minekube Connect (플러그인 원클릭 외부 접속)</h2>
+                    <span class="badge badge-emerald">가장 추천 · 친구 무설치 · 무료 · ~33ms</span>
+                    <span id="mk-status-badge" class="badge badge-neutral">확인 중</span>
+                  </div>
+                  <p class="card-desc">
+                    공유기 포트포워딩이나 집 IP 공개 없이 <span class="mono">내서버이름.play.minekube.net</span> 고정 주소로 친구들이 바로 접속합니다.
+                    (모바일/콘솔 베드락 크로스플레이도 자동 지원)
+                  </p>
+                </div>
+                <div class="header-actions">
+                  <button id="btn-mk-install" class="btn btn-primary">Minekube 원클릭 설치</button>
+                  <button id="btn-mk-remove" class="btn btn-ghost-danger btn-sm hidden">플러그인 제거</button>
+                </div>
+              </div>
+
+              <div id="mk-addr-box" class="tunnel-addr-box hidden">
+                <div class="claim-title">친구에게 알려줄 외부 접속 주소 (클릭해서 복사)</div>
+                <div class="addr-chips">
+                  <button id="btn-copy-mk-addr" class="addr-pill addr-pill-emerald"><span id="mk-addr-text" class="mono">-</span> 📋</button>
+                </div>
+              </div>
+
+              <form id="mk-endpoint-form" class="mk-endpoint-row">
+                <div class="mk-input-group">
+                  <input id="mk-endpoint-input" type="text" class="input mono" placeholder="원하는 영문 주소 이름 (예: chulsoo-world)" pattern="[a-z0-9-]{3,32}" />
+                  <span class="mk-suffix mono">.play.minekube.net</span>
+                </div>
+                <button type="submit" class="btn btn-secondary btn-sm">고정 주소 저장</button>
+              </form>
+
+              <ol class="step-guide">
+                <li>오른쪽 위의 <strong>「Minekube 원클릭 설치」</strong> 버튼을 눌러 <span class="mono">connect-spigot.jar</span>를 설치합니다.</li>
+                <li><em>(선택)</em> 위 입력칸에 영문 소문자·숫자·하이픈으로 원하는 고정 주소를 적고 <strong>「고정 주소 저장」</strong>을 누릅니다. (비워두면 자동 주소가 발급됩니다)</li>
+                <li>상단에서 서버를 <strong>▶ 시작</strong>(이미 켜져 있다면 <strong>↻ 재시작</strong>)하면, 몇 초 뒤 초록색 박스에 <span class="mono">xxx.play.minekube.net</span> 주소가 자동으로 뜹니다.</li>
+                <li>그 주소를 복사해 친구에게 보내주면, 친구는 <strong>마인크래프트 멀티플레이 → 서버 추가</strong>에 입력해서 바로 들어올 수 있습니다!</li>
+              </ol>
+            </div>
+
+            <!-- Card 2 & 3 Grid -->
+            <div class="net-grid">
+              <!-- UPnP -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>2. UPnP 자동 포트포워딩 (TCP 전용)</h2>
+                    <p class="card-desc">공유기가 UPnP를 지원하면 마인크래프트에 필요한 TCP 포트만 자동 개방하며, 구동기 종료 시 자동으로 닫습니다.</p>
+                  </div>
+                </div>
+                <div class="net-actions-row">
+                  <button id="btn-upnp-add" class="btn btn-primary">UPnP 자동 개방 시도</button>
+                  <button id="btn-upnp-remove" class="btn btn-secondary">포트 개방 해제</button>
+                </div>
+                <div id="upnp-result-box" class="result-note hidden"></div>
+                <p class="form-hint" style="margin-top:10px;">
+                  ※ 통신사 공유기(UPnP 미지원)나 이중 공유기 환경에서는 실패할 수 있습니다. 이 경우 위의 Minekube Connect 또는 공유기 수동 포트포워딩을 이용해 주세요.
+                </p>
+              </div>
+
+              <!-- Firewall & Router Manual Guide -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>3. Windows 방화벽 &amp; 공유기 도우미</h2>
+                    <p class="card-desc">수동 포트포워딩 시 필요한 네트워크 정보와 Windows 방화벽 TCP 전용 허용/해제 기능입니다.</p>
+                  </div>
+                  <button id="btn-refresh-net" class="btn btn-ghost btn-sm">진단 새로고침</button>
+                </div>
+
+                <div class="diag-table">
+                  <div class="diag-row">
+                    <span class="diag-k">내 PC 내부 IP</span>
+                    <span class="diag-v mono" id="net-local-ip">-</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="diag-k">외부 공인 IP</span>
+                    <span class="diag-v mono" id="net-public-ip">-</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="diag-k">서버 포트 (TCP 전용)</span>
+                    <span class="diag-v mono" id="net-port">25565</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="diag-k">공유기 관리자 주소</span>
+                    <span class="diag-v">
+                      <span class="mono" id="net-gateway">-</span>
+                      <button id="btn-open-router" class="btn btn-ghost btn-sm hidden">열기 ↗</button>
+                    </span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="diag-k">Windows 방화벽</span>
+                    <span class="diag-v">
+                      <span id="net-fw-badge" class="badge badge-neutral">확인 중</span>
+                      <button id="btn-allow-fw" class="btn btn-secondary btn-sm">TCP 허용</button>
+                      <button id="btn-remove-fw" class="btn btn-ghost-danger btn-sm hidden">규칙 제거</button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Server Creation Wizard Modal -->
+  <div id="wizard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wizard-card">
+      <div class="modal-header">
+        <div>
+          <h2>새 마인크래프트 서버 만들기</h2>
+          <div class="wizard-steps">
+            <span class="wstep active" data-wstep="1">1. 소프트웨어 &amp; 버전</span>
+            <span class="wstep" data-wstep="2">2. 서버 설정 &amp; 메모리</span>
+            <span class="wstep" data-wstep="3">3. EULA 동의 &amp; 생성</span>
+          </div>
+        </div>
+        <button id="btn-close-wizard" class="icon-close" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Step 1 -->
+        <div id="wstep-1" class="wizard-pane">
+          <label class="field-heading">서버 소프트웨어 선택</label>
+          <div class="software-cards">
+            <label class="soft-card selected" data-soft="paper">
+              <input type="radio" name="wiz-software" value="paper" checked hidden />
+              <div class="soft-top">
+                <span class="soft-name">Paper</span>
+                <span class="badge badge-emerald">권장</span>
+              </div>
+              <p class="soft-desc">가장 안정적이고 빠른 업계 표준 플러그인 서버입니다. 대부분의 플러그인과 완벽하게 호환됩니다.</p>
+            </label>
+            <label class="soft-card" data-soft="purpur">
+              <input type="radio" name="wiz-software" value="purpur" hidden />
+              <div class="soft-top">
+                <span class="soft-name">Purpur</span>
+                <span class="badge badge-purple">확장 기능</span>
+              </div>
+              <p class="soft-desc">Paper 기반으로 제작되어 모든 플러그인을 지원하면서 추가 커스터마이징 옵션을 제공합니다.</p>
+            </label>
+          </div>
+
+          <div class="form-group" style="margin-top:18px;">
+            <div class="slider-label-row">
+              <label for="wiz-version">마인크래프트 버전</label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="wiz-experimental" /> 테스트(RC/스냅샷) 버전 포함
+              </label>
+            </div>
+            <select id="wiz-version" class="input">
+              <option value="">버전 목록 불러오는 중...</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div id="wstep-2" class="wizard-pane hidden">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="wiz-name">서버 이름</label>
+              <input id="wiz-name" type="text" class="input" value="나의 마인크래프트 서버" placeholder="예: 친구들과 야생 서버" />
+            </div>
+            <div class="form-group">
+              <label for="wiz-port">서버 포트</label>
+              <input id="wiz-port" type="number" class="input" value="25565" min="1024" max="65535" />
+            </div>
+            <div class="form-group span-2">
+              <label for="wiz-motd">서버 설명 (MOTD)</label>
+              <input id="wiz-motd" type="text" class="input" value="MCServer Studio로 만든 즐거운 서버!" />
+            </div>
+            <div class="form-group span-2">
+              <div class="slider-label-row">
+                <label for="wiz-ram">할당 메모리 (RAM)</label>
+                <span id="wiz-ram-display" class="ram-badge">4,096 MB (4.0 GB)</span>
+              </div>
+              <input id="wiz-ram" type="range" min="1024" max="16384" step="512" value="4096" class="range-slider" />
+              <div class="form-hint" id="wiz-ram-hint">5~10명 규모 서버에 적합한 권장 메모리입니다.</div>
+            </div>
+            <div class="form-group span-2">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">Aikar's JVM 성능 최적화 자동 적용</div>
+                  <div class="form-hint">서버 끊김 현상을 줄여주는 권장 가비지 컬렉션 설정을 자동으로 적용합니다.</div>
+                </div>
+                <input id="wiz-aikar" type="checkbox" class="toggle-switch" checked />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div id="wstep-3" class="wizard-pane hidden">
+          <div class="summary-box" id="wiz-summary"></div>
+
+          <label class="eula-box">
+            <input type="checkbox" id="wiz-eula" checked />
+            <div>
+              <strong>Mojang 마인크래프트 EULA에 동의합니다.</strong>
+              <div class="form-hint">서버 구동 시 <span class="mono">eula.txt</span>에 자동으로 동의 처리됩니다. (<a href="#" id="link-eula">EULA 전문 보기</a>)</div>
+            </div>
+          </label>
+
+          <div id="wiz-progress-wrap" class="wiz-progress hidden">
+            <div class="slider-label-row">
+              <span id="wiz-progress-stage">준비 중...</span>
+              <span id="wiz-progress-pct" class="mono">0%</span>
+            </div>
+            <div class="progress-track lg"><div id="wiz-progress-bar" class="progress-fill emerald" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-wiz-prev" class="btn btn-secondary hidden">이전</button>
+        <div class="spacer"></div>
+        <button id="btn-wiz-next" class="btn btn-primary">다음 단계 →</button>
+        <button id="btn-wiz-create" class="btn btn-primary hidden">서버 생성 및 다운로드 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Start Usage Guide Modal -->
+  <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card guide-card">
+      <div class="modal-header">
+        <div>
+          <h2>📖 MCServer Studio 처음 사용법 가이드</h2>
+          <p class="card-desc">처음 서버를 여시는 분도 아래 4단계만 따라 하면 3분 만에 친구와 함께 플레이할 수 있습니다.</p>
+        </div>
+        <button id="btn-close-guide" class="icon-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body guide-body">
+        <div class="guide-section">
+          <h3>1단계 · 원클릭 서버 만들기</h3>
+          <ol class="step-guide">
+            <li>왼쪽 상단의 <strong>「＋ 새 서버 만들기」</strong> 버튼을 누릅니다.</li>
+            <li><strong>Paper</strong>(가장 안정적) 또는 <strong>Purpur</strong>와 마인크래프트 버전을 선택합니다.</li>
+            <li>메모리(RAM)는 보통 <strong>4 GB</strong>(5~10명 권장)로 두고, EULA 동의 후 생성을 누르면 자동 다운로드됩니다.</li>
+          </ol>
+        </div>
+        <div class="guide-section">
+          <h3>2단계 · 포트포워딩 없이 친구 초대하기 (가장 쉬움 ⭐)</h3>
+          <ol class="step-guide">
+            <li>상단 <strong>「외부 접속」</strong> 탭으로 이동합니다.</li>
+            <li>보안 점검 카드에서 <strong>「원클릭 안전 설정」</strong>을 눌러 정품 인증과 화이트리스트를 켭니다.</li>
+            <li><strong>「1. Minekube Connect」</strong>에서 <strong>원클릭 설치</strong>를 누르고, 원하면 고정 주소를 입력 후 저장합니다.</li>
+            <li>서버를 <strong>▶ 시작</strong>하면 발급되는 <span class="mono">xxx.play.minekube.net</span> 주소를 친구에게 보내면 끝! *(친구들은 아무것도 설치할 필요 없습니다)*</li>
+          </ol>
+        </div>
+        <div class="guide-section">
+          <h3>3단계 · 친구 등록 &amp; 관리자(OP) · 플러그인</h3>
+          <ol class="step-guide">
+            <li><strong>「플레이어」</strong> 탭 → <strong>화이트리스트</strong>에 본인과 친구의 마인크래프트 닉네임을 추가합니다.</li>
+            <li>본인 닉네임을 <strong>관리자(OP)</strong>에 추가하면 게임 안에서 명령어(`/gamemode`, `/tp` 등)를 쓸 수 있습니다.</li>
+            <li><strong>「플러그인 &amp; Modrinth」</strong> 탭에서 필요한 플러그인을 검색해 원클릭으로 설치할 수 있습니다.</li>
+          </ol>
+        </div>
+        <div class="guide-section">
+          <h3>4단계 · 월드 백업 &amp; 안전 종료</h3>
+          <ol class="step-guide">
+            <li>종료할 때는 반드시 상단의 <strong>「■ 정지」</strong> 버튼을 눌러 월드가 안전하게 저장되도록 하세요.</li>
+            <li><strong>「월드 백업」</strong> 탭에서 언제든 ZIP 백업을 만들고, 실수했을 때 버튼 한 번으로 되돌릴 수 있습니다.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="spacer"></div>
+        <button id="btn-guide-ok" class="btn btn-primary">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card confirm-card">
+      <div class="modal-header">
+        <h2 id="confirm-title">확인</h2>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="confirm-msg"></p>
+      </div>
+      <div class="modal-footer">
+        <div class="spacer"></div>
+        <button id="btn-confirm-cancel" class="btn btn-secondary">취소</button>
+        <button id="btn-confirm-ok" class="btn btn-danger">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
