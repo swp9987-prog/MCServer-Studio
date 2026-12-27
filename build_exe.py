@@ -14,7 +14,7 @@ ASSETS_DIR = ROOT / "assets"
 ICON_PATH = ASSETS_DIR / "icon.ico"
 VERSION_FILE = ROOT / "build" / "version_info.txt"
 DIST_APP_DIR = ROOT / "dist" / "MCServerStudio"
-VERSION = os.environ.get("APP_VERSION", "1.0.3").lstrip("v")
+VERSION = os.environ.get("APP_VERSION", "1.0.4").lstrip("v")
 ZIP_PATH = ROOT / "dist" / f"MCServerStudio-v{VERSION}-win64.zip"
 SHA256_PATH = ROOT / "dist" / "SHA256SUMS.txt"
 
@@ -155,6 +155,8 @@ def build_executable() -> None:
         str(VERSION_FILE),
         "--add-data",
         f"{ROOT / 'frontend'};frontend",
+        "--add-data",
+        f"{ROOT / 'backend' / 'patches'};backend/patches",
         "--collect-all",
         "webview",
         "--collect-all",

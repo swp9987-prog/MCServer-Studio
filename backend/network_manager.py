@@ -7,18 +7,21 @@ import socket
 import subprocess
 import urllib.parse
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
 
-from .config import get_local_ip
+from .config import RESOURCE_DIR, get_local_ip
 from .downloads import USER_AGENT
 from .plugin_manager import install_modrinth_plugin
-from .properties_manager import read_properties
+from .properties_manager import read_properties, write_properties
 
 MINEKUBE_PROJECT_ID = "PuSyuNRf"
 ENDPOINT_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,31}$")
+SPIGOT_PROFILE_CLASS_ENTRY = "com/minekube/connect/util/SpigotGameProfiles.class"
+SPIGOT_PROFILE_PATCH_FILE = RESOURCE_DIR / "backend" / "patches" / "SpigotGameProfiles.class"
 
 # Track UPnP ports opened during this session so they are automatically closed on shutdown
 _ACTIVE_UPNP_PORTS: set[int] = set()
@@ -131,6 +134,33 @@ def get_minekube_state(server_dir: Path, detected_address: str = "") -> dict[str
     }
 
 
+def _patch_connect_spigot_jar(jar_path: Path) -> bool:
+    """Apply MIT-licensed SpigotGameProfiles reflection fix for Paper 1.21.9+ / 26.x if needed."""
+    if not SPIGOT_PROFILE_PATCH_FILE.exists() or not jar_path.exists():
+        return False
+    try:
+        with zipfile.ZipFile(jar_path, "r") as zin:
+            if SPIGOT_PROFILE_CLASS_ENTRY not in zin.namelist():
+                return False
+            orig_bytes = zin.read(SPIGOT_PROFILE_CLASS_ENTRY)
+            patch_bytes = SPIGOT_PROFILE_PATCH_FILE.read_bytes()
+            # Only patch jars containing the unpatched addProperty(Object, String, Property) signature
+            if orig_bytes == patch_bytes or b"setAccessible" in orig_bytes:
+                return False
+
+            tmp_jar = jar_path.with_suffix(".jar.patching")
+            with zipfile.ZipFile(tmp_jar, "w") as zout:
+                for item in zin.infolist():
+                    if item.filename == SPIGOT_PROFILE_CLASS_ENTRY:
+                        zout.writestr(item, patch_bytes)
+                    else:
+                        zout.writestr(item, zin.read(item.filename))
+        tmp_jar.replace(jar_path)
+        return True
+    except Exception:
+        return False
+
+
 async def install_minekube_plugin(server_dir: Path, mc_version: str, software: str = "paper") -> dict[str, Any]:
     installed = await install_modrinth_plugin(
         server_dir=server_dir,
@@ -138,6 +168,12 @@ async def install_minekube_plugin(server_dir: Path, mc_version: str, software: s
         mc_version=mc_version,
         software=software,
     )
+    jar_path = server_dir / "plugins" / installed["filename"]
+    patched = await asyncio.to_thread(_patch_connect_spigot_jar, jar_path)
+
+    # Minekube Connect requires enforce-secure-profile=false on MC 1.19+
+    write_properties(server_dir, {"enforce-secure-profile": "false"})
+
     # Remove any old disabled copy so only one active jar remains
     for p in _find_minekube_jars(server_dir):
         if p.name != installed["filename"]:
@@ -146,7 +182,7 @@ async def install_minekube_plugin(server_dir: Path, mc_version: str, software: s
             except Exception:
                 pass
     return {
-        "installed_info": installed,
+        "installed_info": {**installed, "patched_authlib7": patched},
         "minekube": get_minekube_state(server_dir),
     }
 
