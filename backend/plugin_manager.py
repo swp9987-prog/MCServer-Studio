@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import re
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +13,63 @@ from typing import Any, Optional
 import httpx
 
 from .downloads import USER_AGENT, download_file_with_progress
+
+MINEKUBE_PROJECT_ID = "PuSyuNRf"
+_MODRINTH_LATEST_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_CACHE_TTL = 300.0
+
+
+def _normalize_ver(ver: str) -> str:
+    """Normalize version strings like 'v0.16.1+spigot' -> '0.16.1' for comparison."""
+    v = (ver or "").strip().lower()
+    if "+" in v:
+        v = v.split("+", 1)[0]
+    if v.startswith("v"):
+        v = v[1:]
+    return v.strip()
+
+
+def _sha512_file(path: Path) -> str:
+    h = hashlib.sha512()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+async def fetch_modrinth_latest_version(project_id: str, force: bool = False) -> dict[str, Any]:
+    """Fetch latest Paper/Spigot compatible release info for a Modrinth project."""
+    now = time.time()
+    if not force and project_id in _MODRINTH_LATEST_CACHE:
+        ts, cached = _MODRINTH_LATEST_CACHE[project_id]
+        if now - ts < _CACHE_TTL:
+            return cached
+
+    loaders = json.dumps(["paper", "purpur", "spigot", "bukkit"])
+    async with httpx.AsyncClient(timeout=12.0, headers={"User-Agent": USER_AGENT}) as client:
+        resp = await client.get(
+            f"https://api.modrinth.com/v2/project/{project_id}/version",
+            params={"loaders": loaders},
+        )
+        resp.raise_for_status()
+        versions = resp.json()
+
+    if not versions:
+        return {}
+    latest = versions[0]
+    files = latest.get("files") or []
+    primary = next((f for f in files if f.get("primary")), files[0] if files else {})
+    info = {
+        "project_id": project_id,
+        "version_id": latest.get("id", ""),
+        "version_number": latest.get("version_number", ""),
+        "normalized_version": _normalize_ver(latest.get("version_number", "")),
+        "date_published": (latest.get("date_published") or "")[:10],
+        "game_versions": latest.get("game_versions") or [],
+        "filename": primary.get("filename", ""),
+    }
+    _MODRINTH_LATEST_CACHE[project_id] = (now, info)
+    return info
 
 
 def _safe_filename(name: str) -> str:
@@ -242,4 +302,138 @@ async def install_modrinth_plugin(
         "game_versions": chosen.get("game_versions", []),
         "exact_compat": exact_compat,
         "size": size,
+    }
+
+
+async def check_plugins_updates(
+    server_dir: Path,
+    mc_version: Optional[str] = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Batch-check Modrinth updates for all installed plugins (including patched connect-spigot.jar)."""
+    plugins_dir = server_dir / "plugins"
+    plugins_dir.mkdir(parents=True, exist_ok=True)
+
+    jar_files: list[Path] = []
+    for entry in sorted(plugins_dir.iterdir(), key=lambda p: p.name.lower()):
+        if entry.is_file() and (entry.name.endswith(".jar") or entry.name.endswith(".jar.disabled")):
+            jar_files.append(entry)
+
+    if not jar_files:
+        return {"checked_count": 0, "updates_available": 0, "items": {}}
+
+    # Hash files off the event loop
+    hash_to_file: dict[str, Path] = {}
+    meta_by_name: dict[str, dict[str, str]] = {}
+    for jf in jar_files:
+        h = await asyncio.to_thread(_sha512_file, jf)
+        hash_to_file[h] = jf
+        meta_by_name[jf.name] = _inspect_plugin_jar(jf)
+
+    loaders = ["paper", "purpur", "spigot", "bukkit"]
+    matched: dict[str, dict[str, Any]] = {}
+
+    async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}) as client:
+        all_hashes = list(hash_to_file.keys())
+        # Pass 1: try matching with server's exact MC version
+        if mc_version:
+            try:
+                resp = await client.post(
+                    "https://api.modrinth.com/v2/version_files/update",
+                    json={
+                        "hashes": all_hashes,
+                        "algorithm": "sha512",
+                        "loaders": loaders,
+                        "game_versions": [mc_version],
+                    },
+                )
+                if resp.status_code == 200:
+                    matched.update(resp.json())
+            except Exception:
+                pass
+
+        # Pass 2: fallback without game_versions filter for unmatched hashes
+        remaining = [h for h in all_hashes if h not in matched]
+        if remaining:
+            try:
+                resp = await client.post(
+                    "https://api.modrinth.com/v2/version_files/update",
+                    json={
+                        "hashes": remaining,
+                        "algorithm": "sha512",
+                        "loaders": loaders,
+                        "game_versions": [],
+                    },
+                )
+                if resp.status_code == 200:
+                    matched.update(resp.json())
+            except Exception:
+                pass
+
+    items: dict[str, dict[str, Any]] = {}
+    updates_count = 0
+
+    for h, jf in hash_to_file.items():
+        fname = jf.name
+        meta = meta_by_name.get(fname, {})
+        cur_ver = meta.get("version", "")
+
+        # Special handling for Minekube Connect (supports locally patched connect-spigot.jar)
+        if fname.lower().startswith("connect-") and meta.get("name", "").lower() == "connect":
+            try:
+                latest_mk = await fetch_modrinth_latest_version(MINEKUBE_PROJECT_ID, force=force)
+                latest_num = latest_mk.get("version_number", "")
+                is_update = bool(
+                    cur_ver
+                    and latest_num
+                    and _normalize_ver(cur_ver) != _normalize_ver(latest_num)
+                )
+                if is_update:
+                    updates_count += 1
+                items[fname] = {
+                    "source": "modrinth",
+                    "project_id": MINEKUBE_PROJECT_ID,
+                    "current_version": cur_ver,
+                    "latest_version": latest_num,
+                    "latest_version_id": latest_mk.get("version_id", ""),
+                    "latest_filename": latest_mk.get("filename", fname),
+                    "date_published": latest_mk.get("date_published", ""),
+                    "update_available": is_update,
+                }
+                continue
+            except Exception:
+                pass
+
+        ver_obj = matched.get(h)
+        if not ver_obj:
+            items[fname] = {
+                "source": "unknown",
+                "current_version": cur_ver,
+                "update_available": False,
+            }
+            continue
+
+        files = ver_obj.get("files") or []
+        primary = next((f for f in files if f.get("primary")), files[0] if files else {})
+        latest_hash = (primary.get("hashes") or {}).get("sha512", "")
+        latest_num = ver_obj.get("version_number", "")
+        is_update = bool(latest_hash and latest_hash != h)
+        if is_update:
+            updates_count += 1
+
+        items[fname] = {
+            "source": "modrinth",
+            "project_id": ver_obj.get("project_id", ""),
+            "current_version": cur_ver,
+            "latest_version": latest_num,
+            "latest_version_id": ver_obj.get("id", ""),
+            "latest_filename": primary.get("filename", fname),
+            "date_published": (ver_obj.get("date_published") or "")[:10],
+            "update_available": is_update,
+        }
+
+    return {
+        "checked_count": len(jar_files),
+        "updates_available": updates_count,
+        "items": items,
     }

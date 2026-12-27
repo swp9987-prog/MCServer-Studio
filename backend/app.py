@@ -31,6 +31,7 @@ from .network_manager import (
     add_windows_firewall_rule,
     cleanup_upnp_mappings,
     get_minekube_state,
+    get_minekube_state_with_update,
     get_network_diagnostics,
     get_security_checklist,
     install_minekube_plugin,
@@ -43,6 +44,8 @@ from .network_manager import (
 )
 from .player_manager import apply_offline_player_action, build_console_command, get_players_state
 from .plugin_manager import (
+    MINEKUBE_PROJECT_ID,
+    check_plugins_updates,
     delete_plugin,
     install_modrinth_plugin,
     list_plugins,
@@ -66,7 +69,7 @@ async def lifespan(app: FastAPI):
 
 LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", re.I)
 
-app = FastAPI(title="MCServer Studio", version="1.0.4", lifespan=lifespan)
+app = FastAPI(title="MCServer Studio", version="1.0.5", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -364,6 +367,62 @@ async def api_list_plugins(server_id: str) -> dict[str, Any]:
         raise _handle_err(exc)
 
 
+@app.get("/api/servers/{server_id}/plugins/check-updates")
+async def api_check_plugins_updates(
+    server_id: str,
+    force: bool = Query(default=False),
+) -> dict[str, Any]:
+    try:
+        rec = manager.get_server_record(server_id)
+        sdir = manager.get_server_dir(server_id)
+        return await check_plugins_updates(sdir, mc_version=rec.get("mc_version"), force=force)
+    except Exception as exc:
+        raise _handle_err(exc)
+
+
+@app.post("/api/servers/{server_id}/plugins/update")
+async def api_update_plugin(server_id: str, payload: dict[str, str]) -> dict[str, Any]:
+    try:
+        rec = manager.get_server_record(server_id)
+        sdir = manager.get_server_dir(server_id)
+        old_filename = (payload.get("filename") or "").strip()
+        project_id = (payload.get("project_id") or "").strip()
+        version_id = (payload.get("version_id") or "").strip() or None
+        if not old_filename or not project_id:
+            raise ValueError("업데이트할 플러그인 정보가 올바르지 않습니다.")
+
+        was_disabled = old_filename.endswith(".disabled")
+
+        if project_id == MINEKUBE_PROJECT_ID:
+            res = await install_minekube_plugin(sdir, rec.get("mc_version", "1.21.4"), rec.get("software", "paper"))
+            new_filename = res["installed_info"]["filename"]
+            installed = res["installed_info"]
+        else:
+            installed = await install_modrinth_plugin(
+                server_dir=sdir,
+                project_id=project_id,
+                mc_version=rec.get("mc_version"),
+                software=rec.get("software", "paper"),
+                version_id=version_id,
+            )
+            new_filename = installed["filename"]
+
+        # Remove old jar if filename changed
+        if old_filename != new_filename:
+            try:
+                delete_plugin(sdir, old_filename)
+            except FileNotFoundError:
+                pass
+
+        # Preserve disabled state if the updated plugin was previously disabled
+        if was_disabled:
+            toggle_plugin(sdir, new_filename)
+
+        return {"ok": True, "installed": installed, "plugins": list_plugins(sdir)}
+    except Exception as exc:
+        raise _handle_err(exc)
+
+
 @app.post("/api/servers/{server_id}/plugins/upload")
 async def api_upload_plugin(server_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
     try:
@@ -514,10 +573,16 @@ async def api_network_diagnostics(port: int = Query(default=25565, ge=1024, le=6
 
 
 @app.get("/api/servers/{server_id}/minekube")
-async def api_get_minekube(server_id: str) -> dict[str, Any]:
+async def api_get_minekube(
+    server_id: str,
+    check_update: bool = Query(default=True),
+    force: bool = Query(default=False),
+) -> dict[str, Any]:
     try:
         sdir = manager.get_server_dir(server_id)
         rt = manager.get_runtime(server_id)
+        if check_update:
+            return await get_minekube_state_with_update(sdir, rt.minekube_address, force_check=force)
         return get_minekube_state(sdir, rt.minekube_address)
     except Exception as exc:
         raise _handle_err(exc)
@@ -529,6 +594,8 @@ async def api_install_minekube(server_id: str) -> dict[str, Any]:
         rec = manager.get_server_record(server_id)
         sdir = manager.get_server_dir(server_id)
         res = await install_minekube_plugin(sdir, rec.get("mc_version", "1.21.4"), rec.get("software", "paper"))
+        rt = manager.get_runtime(server_id)
+        res["minekube"] = await get_minekube_state_with_update(sdir, rt.minekube_address, force_check=True)
         return {"ok": True, **res}
     except Exception as exc:
         raise _handle_err(exc)

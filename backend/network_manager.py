@@ -15,7 +15,12 @@ import httpx
 
 from .config import RESOURCE_DIR, get_local_ip
 from .downloads import USER_AGENT
-from .plugin_manager import install_modrinth_plugin
+from .plugin_manager import (
+    _inspect_plugin_jar,
+    _normalize_ver,
+    fetch_modrinth_latest_version,
+    install_modrinth_plugin,
+)
 from .properties_manager import read_properties, write_properties
 
 MINEKUBE_PROJECT_ID = "PuSyuNRf"
@@ -125,13 +130,51 @@ def get_minekube_state(server_dir: Path, detected_address: str = "") -> dict[str
             pass
 
     address = detected_address or (f"{endpoint}.play.minekube.net" if endpoint else "")
+    installed_version = ""
+    if jars:
+        meta = _inspect_plugin_jar(jars[0])
+        installed_version = meta.get("version", "")
+
     return {
         "installed": installed,
         "enabled": enabled,
         "filename": filename,
+        "installed_version": installed_version,
         "endpoint": endpoint,
         "address": address,
     }
+
+
+async def get_minekube_state_with_update(
+    server_dir: Path,
+    detected_address: str = "",
+    force_check: bool = False,
+) -> dict[str, Any]:
+    state = get_minekube_state(server_dir, detected_address)
+    try:
+        latest = await fetch_modrinth_latest_version(MINEKUBE_PROJECT_ID, force=force_check)
+        latest_ver = latest.get("version_number", "")
+        cur_ver = state.get("installed_version", "")
+        update_available = bool(
+            state["installed"]
+            and cur_ver
+            and latest_ver
+            and _normalize_ver(cur_ver) != _normalize_ver(latest_ver)
+        )
+        state.update({
+            "latest_version": latest_ver,
+            "latest_date": latest.get("date_published", ""),
+            "latest_mc_versions": (latest.get("game_versions") or [])[:6],
+            "update_available": update_available,
+        })
+    except Exception:
+        state.update({
+            "latest_version": "",
+            "latest_date": "",
+            "latest_mc_versions": [],
+            "update_available": False,
+        })
+    return state
 
 
 def _patch_connect_spigot_jar(jar_path: Path) -> bool:

@@ -381,7 +381,14 @@
               <div id="plugin-dropzone" class="dropzone">
                 <input type="file" id="plugin-file-input" accept=".jar" multiple hidden />
                 <div class="dropzone-title">플러그인 .jar 파일을 여기에 끌어다 놓거나 클릭해서 추가하세요</div>
-                <div class="dropzone-sub">추가·토글·삭제한 플러그인은 서버 재시작 후 적용됩니다.</div>
+                <div class="dropzone-sub">추가·토글·삭제·업데이트한 플러그인은 서버 재시작 후 적용됩니다.</div>
+              </div>
+              <div class="plugin-update-bar">
+                <span id="plugin-update-summary" class="form-hint">Modrinth 기반 플러그인의 최신 버전 여부를 한 번에 확인할 수 있습니다.</span>
+                <div class="header-actions">
+                  <button id="btn-check-plugin-updates" class="btn btn-secondary btn-sm">🔄 전체 업데이트 확인</button>
+                  <button id="btn-update-all-plugins" class="btn btn-primary btn-sm hidden">모두 업데이트</button>
+                </div>
               </div>
               <div id="installed-plugins-list" class="plugin-list"></div>
             </div>
@@ -492,6 +499,7 @@
                     <h2>1. Minekube Connect (플러그인 원클릭 외부 접속)</h2>
                     <span class="badge badge-emerald">가장 추천 · 친구 무설치 · 무료 · ~33ms</span>
                     <span id="mk-status-badge" class="badge badge-neutral">확인 중</span>
+                    <span id="mk-ver-badge" class="badge badge-neutral hidden"></span>
                   </div>
                   <p class="card-desc">
                     공유기 포트포워딩이나 집 IP 공개 없이 <span class="mono">내서버이름.play.minekube.net</span> 고정 주소로 친구들이 바로 접속합니다.
@@ -499,10 +507,13 @@
                   </p>
                 </div>
                 <div class="header-actions">
+                  <button id="btn-mk-check-update" class="btn btn-ghost btn-sm" title="Modrinth에서 Minekube 최신 버전 확인">🔄 업데이트 확인</button>
                   <button id="btn-mk-install" class="btn btn-primary">Minekube 원클릭 설치</button>
                   <button id="btn-mk-remove" class="btn btn-ghost-danger btn-sm hidden">플러그인 제거</button>
                 </div>
               </div>
+
+              <div id="mk-update-banner" class="info-banner hidden"></div>
 
               <div id="mk-addr-box" class="tunnel-addr-box hidden">
                 <div class="claim-title">친구에게 알려줄 외부 접속 주소 (클릭해서 복사)</div>

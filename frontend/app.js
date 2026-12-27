@@ -21,6 +21,8 @@
     playersData: null,
     playerSubtab: "ops",
     pluginSubtab: "installed",
+    installedPlugins: [],
+    pluginUpdates: {},
     modrinthLoadedFor: null,
     modrinthCategory: "all",
     modrinthOffset: 0,
@@ -266,6 +268,8 @@
   function selectServer(serverId) {
     state.activeId = serverId;
     state.logs = [];
+    state.installedPlugins = [];
+    state.pluginUpdates = {};
     state.cpuSeries = Array(30).fill(0);
     state.ramSeries = Array(30).fill(0);
     state.modrinthLoadedFor = null;
@@ -790,13 +794,78 @@
   async function loadInstalledPlugins() {
     try {
       const data = await api(`/api/servers/${state.activeId}/plugins`);
-      renderInstalledPlugins(data.plugins || []);
+      state.installedPlugins = data.plugins || [];
+      renderInstalledPlugins(state.installedPlugins);
     } catch (e) {
       toast(e.message, "error");
     }
   }
 
+  async function checkAllPluginUpdates(force = true) {
+    const btn = $("#btn-check-plugin-updates");
+    const sum = $("#plugin-update-summary");
+    btn.disabled = true;
+    btn.textContent = "확인 중...";
+    sum.textContent = "Modrinth에서 설치된 플러그인의 최신 버전을 확인하는 중입니다...";
+    try {
+      const res = await api(`/api/servers/${state.activeId}/plugins/check-updates?force=${force}`);
+      state.pluginUpdates = res.items || {};
+      const cnt = Number(res.updates_available || 0);
+      const total = Number(res.checked_count || 0);
+      if (total === 0) {
+        sum.textContent = "설치된 플러그인이 없습니다.";
+      } else if (cnt > 0) {
+        sum.textContent = `총 ${total}개 확인 완료 · 업데이트 가능한 플러그인 ${cnt}개 발견!`;
+        toast(`업데이트 가능한 플러그인 ${cnt}개를 찾았습니다!`, "info");
+      } else {
+        sum.textContent = `총 ${total}개 확인 완료 · 모든 Modrinth 플러그인이 최신 버전입니다.`;
+        toast("모든 플러그인이 최신 버전입니다!", "success");
+      }
+      $("#btn-update-all-plugins").classList.toggle("hidden", cnt === 0);
+      renderInstalledPlugins(state.installedPlugins);
+    } catch (e) {
+      sum.textContent = `업데이트 확인 실패: ${e.message}`;
+      toast(e.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🔄 전체 업데이트 확인";
+    }
+  }
+
+  async function updateSinglePlugin(filename, info, triggerBtn = null) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = "업데이트 중...";
+    }
+    try {
+      const res = await api(`/api/servers/${state.activeId}/plugins/update`, {
+        method: "POST",
+        body: JSON.stringify({
+          filename,
+          project_id: info.project_id,
+          version_id: info.latest_version_id || "",
+        }),
+      });
+      delete state.pluginUpdates[filename];
+      state.installedPlugins = res.plugins || [];
+      toast(`${filename} → ${res.installed.version_number || res.installed.filename} 업데이트 완료! (재시작 시 적용)`, "success");
+      renderInstalledPlugins(state.installedPlugins);
+      const remaining = Object.values(state.pluginUpdates).filter((x) => x && x.update_available).length;
+      $("#btn-update-all-plugins").classList.toggle("hidden", remaining === 0);
+      if (remaining === 0) {
+        $("#plugin-update-summary").textContent = "모든 업데이트를 적용했습니다! 서버를 재시작하면 반영됩니다.";
+      }
+    } catch (e) {
+      toast(e.message, "error");
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = "업데이트";
+      }
+    }
+  }
+
   function renderInstalledPlugins(plugins) {
+    state.installedPlugins = plugins;
     $("#installed-plugin-count").textContent = String(plugins.length);
     const el = $("#installed-plugins-list");
     if (!plugins.length) {
@@ -805,8 +874,17 @@
     }
 
     el.innerHTML = plugins
-      .map(
-        (p) => `
+      .map((p) => {
+        const up = state.pluginUpdates[p.filename];
+        let upBadge = "";
+        let upBtn = "";
+        if (up && up.update_available) {
+          upBadge = `<span class="badge badge-amber">업데이트 → ${escapeHtml(up.latest_version)}</span>`;
+          upBtn = `<button class="btn btn-primary btn-sm plugin-upd" data-fn="${escapeHtml(p.filename)}">업데이트</button>`;
+        } else if (up && up.source === "modrinth") {
+          upBadge = `<span class="badge badge-emerald">최신</span>`;
+        }
+        return `
       <div class="list-row">
         <div class="list-row-left">
           <div>
@@ -814,6 +892,7 @@
               ${escapeHtml(p.display_name)}
               ${p.version ? `<span class="badge badge-neutral">${escapeHtml(p.version)}</span>` : ""}
               ${p.enabled ? '<span class="badge badge-emerald">활성</span>' : '<span class="badge badge-amber">비활성</span>'}
+              ${upBadge}
             </div>
             <div class="list-row-sub">
               <span class="mono">${escapeHtml(p.filename)}</span> · ${formatBytes(p.size)}
@@ -822,12 +901,21 @@
           </div>
         </div>
         <div class="list-row-actions">
+          ${upBtn}
           <input type="checkbox" class="toggle-switch plugin-toggle" data-fn="${escapeHtml(p.filename)}" ${p.enabled ? "checked" : ""} title="플러그인 켜기/끄기" />
           <button class="btn btn-ghost-danger btn-sm plugin-del" data-fn="${escapeHtml(p.filename)}">삭제</button>
         </div>
-      </div>`
-      )
+      </div>`;
+      })
       .join("");
+
+    el.querySelectorAll(".plugin-upd").forEach((btn) => {
+      btn.onclick = () => {
+        const fn = btn.dataset.fn;
+        const info = state.pluginUpdates[fn];
+        if (info) updateSinglePlugin(fn, info, btn);
+      };
+    });
 
     el.querySelectorAll(".plugin-toggle").forEach((chk) => {
       chk.onchange = async () => {
@@ -1156,7 +1244,31 @@
       badge.className = "badge badge-neutral";
     }
 
-    $("#btn-mk-install").textContent = mk.installed ? "최신 버전 재설치" : "Minekube 원클릭 설치";
+    const verBadge = $("#mk-ver-badge");
+    const upBanner = $("#mk-update-banner");
+    if (mk.installed && mk.installed_version) {
+      verBadge.classList.remove("hidden");
+      if (mk.update_available && mk.latest_version) {
+        verBadge.textContent = `업데이트 있음 (${mk.installed_version} → ${mk.latest_version})`;
+        verBadge.className = "badge badge-amber";
+        const mcText = (mk.latest_mc_versions || []).slice(0, 4).join(", ");
+        upBanner.textContent = `Minekube Connect 새 버전(${mk.latest_version}, ${mk.latest_date || "최신"})이 출시되었습니다!${mcText ? ` 지원 MC: ${mcText}` : ""} 오른쪽 버튼을 눌러 바로 업데이트할 수 있습니다.`;
+        upBanner.classList.remove("hidden");
+      } else {
+        verBadge.textContent = `v${mk.installed_version} (최신)`;
+        verBadge.className = "badge badge-neutral";
+        upBanner.classList.add("hidden");
+      }
+    } else {
+      verBadge.classList.add("hidden");
+      upBanner.classList.add("hidden");
+    }
+
+    $("#btn-mk-install").textContent = !mk.installed
+      ? "Minekube 원클릭 설치"
+      : mk.update_available
+      ? `Minekube 업데이트 (${mk.latest_version})`
+      : "최신 버전 재설치";
     $("#btn-mk-remove").classList.toggle("hidden", !mk.installed);
 
     if (mk.endpoint && document.activeElement !== $("#mk-endpoint-input")) {
@@ -1677,6 +1789,19 @@
       };
     });
 
+    $("#btn-check-plugin-updates").onclick = () => checkAllPluginUpdates(true);
+    $("#btn-update-all-plugins").onclick = async () => {
+      const btn = $("#btn-update-all-plugins");
+      btn.disabled = true;
+      btn.textContent = "일괄 업데이트 중...";
+      const entries = Object.entries(state.pluginUpdates).filter(([, info]) => info && info.update_available);
+      for (const [fn, info] of entries) {
+        await updateSinglePlugin(fn, info);
+      }
+      btn.disabled = false;
+      btn.textContent = "모두 업데이트";
+    };
+
     const dz = $("#plugin-dropzone");
     const fi = $("#plugin-file-input");
     dz.onclick = () => fi.click();
@@ -1751,6 +1876,25 @@
     };
 
     // Minekube Connect
+    $("#btn-mk-check-update").onclick = async () => {
+      const btn = $("#btn-mk-check-update");
+      btn.disabled = true;
+      btn.textContent = "확인 중...";
+      try {
+        const mk = await api(`/api/servers/${state.activeId}/minekube?check_update=true&force=true`);
+        renderMinekubeState(mk);
+        if (mk.update_available) {
+          toast(`Minekube Connect 업데이트 발견! (${mk.installed_version} → ${mk.latest_version})`, "info");
+        } else {
+          toast(`Minekube Connect가 최신 버전(${mk.latest_version || mk.installed_version})입니다.`, "success");
+        }
+      } catch (e) {
+        toast(e.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 업데이트 확인";
+      }
+    };
     $("#btn-mk-install").onclick = async () => {
       const btn = $("#btn-mk-install");
       btn.disabled = true;
