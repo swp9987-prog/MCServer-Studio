@@ -39,7 +39,7 @@ Python이 설치되지 않은 다른 Windows PC에서도 바로 실행할 수 �
 
 빌드 완료 후 아래 파일이 생성됩니다:
 - `dist\MCServerStudio\MCServerStudio.exe` — 정식 Windows 버전 메타데이터가 포함된 단독 앱 폴더
-- `dist\MCServerStudio-v1.0.2-win64.zip` — 배포용 압축 파일 (약 18.5MB)
+- `dist\MCServerStudio-v1.0.3-win64.zip` — 배포용 압축 파일 (약 18.5MB)
 - `dist\SHA256SUMS.txt` — 파일 무결성 검증용 SHA-256 체크섬
 
 > **Windows에서 `.exe` 실행이 차단될 때 (SmartScreen / 백신 오탐 안내)**

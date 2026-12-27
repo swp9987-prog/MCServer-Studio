@@ -254,6 +254,49 @@
               </div>
             </div>
 
+            <!-- Server Software & Version Switcher Card -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>서버 소프트웨어 &amp; 버전 변경</h2>
+                  <p class="card-desc">기존 월드·플러그인·설정을 그대로 유지한 채 Paper/Purpur 버전을 업데이트하거나 다운그레이드합니다. (서버 정지 상태에서 사용)</p>
+                </div>
+                <button id="btn-change-version" class="btn btn-primary">버전 변경 및 다운로드</button>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="ver-switch-software">서버 소프트웨어</label>
+                  <select id="ver-switch-software" class="input">
+                    <option value="paper">Paper (표준 · 안정성 권장)</option>
+                    <option value="purpur">Purpur (Paper 기반 확장 기능)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="ver-switch-version">변경할 마인크래프트 버전</label>
+                    <label class="checkbox-inline">
+                      <input type="checkbox" id="ver-switch-exp" /> 테스트 버전 포함
+                    </label>
+                  </div>
+                  <select id="ver-switch-version" class="input">
+                    <option value="">버전 목록 불러오는 중...</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="ver-switch-progress-wrap" class="wiz-progress hidden">
+                <div class="slider-label-row">
+                  <span id="ver-switch-stage">준비 중...</span>
+                  <span id="ver-switch-pct" class="mono">0%</span>
+                </div>
+                <div class="progress-track lg"><div id="ver-switch-bar" class="progress-fill emerald" style="width:0%"></div></div>
+              </div>
+              <p class="form-hint" style="margin-top:10px;">
+                ※ 큰 버전 다운그레이드(예: 26.4 → 1.21) 전에는 <strong>「월드 백업」</strong> 탭에서 백업을 먼저 만들어 두는 것을 권장합니다.
+              </p>
+            </div>
+
             <div class="card">
               <div class="card-header">
                 <div>

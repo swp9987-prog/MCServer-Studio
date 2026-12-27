@@ -537,6 +537,9 @@
     $("#cfg-aikar").checked = srv.use_aikar_flags !== false;
     $("#cfg-java").value = srv.java_path || "";
     $("#cfg-autobackup").value = String(srv.auto_backup_minutes || 0);
+    $("#ver-switch-software").value = srv.software || "paper";
+    $("#ver-switch-progress-wrap").classList.add("hidden");
+    loadVersionSwitcherOptions(srv.mc_version);
 
     try {
       state.propsData = await api(`/api/servers/${state.activeId}/properties`);
@@ -545,6 +548,33 @@
       $("#props-raw-textarea").value = state.propsData.raw || "";
     } catch (e) {
       toast(e.message, "error");
+    }
+  }
+
+  async function loadVersionSwitcherOptions(currentVer = null) {
+    const soft = $("#ver-switch-software").value || "paper";
+    const exp = $("#ver-switch-exp").checked;
+    const sel = $("#ver-switch-version");
+    sel.innerHTML = `<option value="">${soft.toUpperCase()} 버전 목록 불러오는 중...</option>`;
+    try {
+      const data = await api(`/api/downloads/${soft}/versions?include_experimental=${exp}`);
+      const vers = data.versions || [];
+      if (!vers.length) {
+        sel.innerHTML = `<option value="">사용 가능한 버전이 없습니다</option>`;
+        return;
+      }
+      const srv = getActiveServer();
+      const targetVer = currentVer || (srv && srv.mc_version) || "";
+      sel.innerHTML = vers
+        .map((v, i) => {
+          const isCur = srv && srv.software === soft && v.version === srv.mc_version;
+          const selected = v.version === targetVer ? "selected" : "";
+          return `<option value="${escapeHtml(v.version)}" ${selected}>${escapeHtml(v.version)}${i === 0 ? " (최신)" : ""}${isCur ? " [현재]" : ""}${v.stable ? "" : " [테스트]"}</option>`;
+        })
+        .join("");
+    } catch (e) {
+      sel.innerHTML = `<option value="">불러오기 실패</option>`;
+      toast(`버전 목록 조회 실패: ${e.message}`, "error");
     }
   }
 
@@ -1475,6 +1505,72 @@
         patchServerLocal(updated);
         toast("구동기 설정을 저장했습니다.", "success");
       } catch (e) {
+        toast(e.message, "error");
+      }
+    };
+
+    // Version Switcher
+    $("#ver-switch-software").onchange = () => loadVersionSwitcherOptions();
+    $("#ver-switch-exp").onchange = () => loadVersionSwitcherOptions();
+    $("#btn-change-version").onclick = async () => {
+      const srv = getActiveServer();
+      if (!srv) return;
+      if (srv.status === "running" || srv.status === "starting" || srv.status === "stopping") {
+        toast("버전을 변경하려면 먼저 상단의 '■ 정지' 버튼으로 서버를 종료해 주세요.", "error");
+        return;
+      }
+      const soft = $("#ver-switch-software").value;
+      const ver = $("#ver-switch-version").value;
+      if (!ver) {
+        toast("변경할 버전을 선택해 주세요.", "error");
+        return;
+      }
+      const ok = await confirmModal(
+        "서버 버전 변경",
+        `'${srv.name}' 서버를 ${soft.toUpperCase()} ${ver} 버전으로 변경하시겠습니까?\n기존 월드와 플러그인은 유지됩니다.`,
+        "버전 변경 시작",
+        false
+      );
+      if (!ok) return;
+
+      const btn = $("#btn-change-version");
+      btn.disabled = true;
+      btn.textContent = "변경 중...";
+      $("#ver-switch-progress-wrap").classList.remove("hidden");
+      $("#ver-switch-bar").style.width = "5%";
+      $("#ver-switch-pct").textContent = "5%";
+      $("#ver-switch-stage").textContent = "버전 변경 요청 중...";
+
+      try {
+        const task = await api(`/api/servers/${srv.id}/change-version`, {
+          method: "POST",
+          body: JSON.stringify({ software: soft, mc_version: ver }),
+        });
+
+        const poll = async () => {
+          const st = await api(`/api/tasks/${task.task_id}`);
+          $("#ver-switch-stage").textContent = st.stage || "진행 중...";
+          $("#ver-switch-bar").style.width = `${st.progress || 0}%`;
+          $("#ver-switch-pct").textContent = `${st.progress || 0}%`;
+
+          if (st.status === "completed") {
+            btn.disabled = false;
+            btn.textContent = "버전 변경 및 다운로드";
+            toast(`서버가 ${soft.toUpperCase()} ${ver} 버전으로 변경되었습니다!`, "success");
+            await loadServers(srv.id);
+            loadVersionSwitcherOptions(ver);
+          } else if (st.status === "failed") {
+            btn.disabled = false;
+            btn.textContent = "버전 변경 및 다운로드";
+            toast(`버전 변경 실패: ${st.error}`, "error");
+          } else {
+            setTimeout(poll, 450);
+          }
+        };
+        poll();
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = "버전 변경 및 다운로드";
         toast(e.message, "error");
       }
     };

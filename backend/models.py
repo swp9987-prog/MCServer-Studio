@@ -26,6 +26,11 @@ class UpdateServerConfigRequest(BaseModel):
     auto_backup_minutes: Optional[int] = Field(default=None, ge=0, le=1440)
 
 
+class ChangeVersionRequest(BaseModel):
+    software: Literal["paper", "purpur"] = "paper"
+    mc_version: str = Field(..., min_length=1, max_length=32)
+
+
 class CommandRequest(BaseModel):
     command: str = Field(..., min_length=1, max_length=1000)
 

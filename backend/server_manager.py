@@ -19,7 +19,7 @@ import psutil
 from .backup_manager import create_backup
 from .config import SERVERS_DIR, detect_java, load_registry, save_registry
 from .downloads import download_file_with_progress, resolve_download_info
-from .models import CreateServerRequest, UpdateServerConfigRequest
+from .models import ChangeVersionRequest, CreateServerRequest, UpdateServerConfigRequest
 from .properties_manager import read_properties, write_properties
 
 # Aikar's recommended JVM flags for Paper/Purpur
@@ -266,6 +266,83 @@ class ServerManager:
                 self._restart_auto_backup_loop(server_id)
         self._save()
         return self._serialize_server(server_id)
+
+    def start_change_version_task(self, server_id: str, req: ChangeVersionRequest) -> dict[str, Any]:
+        self.get_server_record(server_id)
+        rt = self.get_runtime(server_id)
+        if rt.status in ("starting", "running", "stopping"):
+            raise RuntimeError("서버 버전을 변경하려면 먼저 서버를 정지해 주세요.")
+
+        task_id = uuid.uuid4().hex[:12]
+        state: dict[str, Any] = {
+            "task_id": task_id,
+            "status": "queued",
+            "stage": "버전 정보 확인 중...",
+            "progress": 0,
+            "downloaded": 0,
+            "total": 0,
+            "server_id": server_id,
+            "error": None,
+        }
+        self.creation_tasks[task_id] = state
+        asyncio.create_task(self._run_change_version(task_id, server_id, req))
+        return state
+
+    async def _run_change_version(self, task_id: str, server_id: str, req: ChangeVersionRequest) -> None:
+        task = self.creation_tasks[task_id]
+        try:
+            rec = self.get_server_record(server_id)
+            sdir = self.get_server_dir(server_id)
+
+            task["status"] = "downloading"
+            task["stage"] = f"{req.software.capitalize()} {req.mc_version} 최신 빌드 조회 중..."
+            task["progress"] = 5
+            dl_info = await resolve_download_info(req.software, req.mc_version)
+
+            new_jar_name = dl_info["filename"]
+            new_jar_path = sdir / new_jar_name
+            task["stage"] = f"{new_jar_name} 다운로드 중..."
+
+            def on_progress(done: int, total: int) -> None:
+                task["downloaded"] = done
+                task["total"] = total
+                if total > 0:
+                    task["progress"] = min(92, int((done / total) * 85) + 7)
+
+            await download_file_with_progress(dl_info["url"], new_jar_path, on_progress)
+
+            task["stage"] = "기존 서버 JAR 정리 및 설정 반영 중..."
+            task["progress"] = 95
+
+            old_jar_name = rec.get("jar_file", "")
+            if old_jar_name and old_jar_name != new_jar_name:
+                old_jar_path = sdir / old_jar_name
+                if old_jar_path.exists():
+                    try:
+                        old_jar_path.unlink()
+                    except Exception:
+                        pass
+
+            rec["software"] = req.software
+            rec["mc_version"] = req.mc_version
+            rec["build"] = dl_info["build"]
+            rec["jar_file"] = new_jar_name
+            self._save()
+
+            self._append_log(
+                server_id,
+                f"[MCServer Studio] 서버 버전을 {req.software.upper()} {req.mc_version} (빌드 {dl_info['build']})로 변경했습니다.",
+                level="success",
+            )
+            self._emit(server_id, {"type": "status", "server": self._serialize_server(server_id)})
+
+            task["progress"] = 100
+            task["stage"] = f"{req.software.upper()} {req.mc_version} 변경 완료!"
+            task["status"] = "completed"
+        except Exception as exc:
+            task["status"] = "failed"
+            task["error"] = str(exc)
+            task["stage"] = f"오류: {exc}"
 
     async def delete_server(self, server_id: str) -> None:
         rt = self.get_runtime(server_id)

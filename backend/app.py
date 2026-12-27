@@ -18,6 +18,7 @@ from .config import FRONTEND_DIR, get_system_info
 from .downloads import fetch_versions
 from .models import (
     BackupCreateRequest,
+    ChangeVersionRequest,
     CommandRequest,
     CreateServerRequest,
     ModrinthInstallRequest,
@@ -65,7 +66,7 @@ async def lifespan(app: FastAPI):
 
 LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$", re.I)
 
-app = FastAPI(title="MCServer Studio", version="1.0.2", lifespan=lifespan)
+app = FastAPI(title="MCServer Studio", version="1.0.3", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -165,6 +166,14 @@ async def api_get_server(server_id: str) -> dict[str, Any]:
 async def api_update_server_config(server_id: str, req: UpdateServerConfigRequest) -> dict[str, Any]:
     try:
         return manager.update_server_config(server_id, req)
+    except Exception as exc:
+        raise _handle_err(exc)
+
+
+@app.post("/api/servers/{server_id}/change-version")
+async def api_change_server_version(server_id: str, req: ChangeVersionRequest) -> dict[str, Any]:
+    try:
+        return manager.start_change_version_task(server_id, req)
     except Exception as exc:
         raise _handle_err(exc)
 

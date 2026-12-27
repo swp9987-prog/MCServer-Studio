@@ -14,7 +14,7 @@ ASSETS_DIR = ROOT / "assets"
 ICON_PATH = ASSETS_DIR / "icon.ico"
 VERSION_FILE = ROOT / "build" / "version_info.txt"
 DIST_APP_DIR = ROOT / "dist" / "MCServerStudio"
-VERSION = os.environ.get("APP_VERSION", "1.0.2").lstrip("v")
+VERSION = os.environ.get("APP_VERSION", "1.0.3").lstrip("v")
 ZIP_PATH = ROOT / "dist" / f"MCServerStudio-v{VERSION}-win64.zip"
 SHA256_PATH = ROOT / "dist" / "SHA256SUMS.txt"
 
